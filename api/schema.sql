@@ -316,3 +316,22 @@ ON DUPLICATE KEY UPDATE name = VALUES(name), description = VALUES(description), 
 -- entered_by is the login that last changed the request (the singer
 -- themselves, or whoever did it for them). Run before uploading api.php.
 ALTER TABLE choir_ticket_requests ADD COLUMN entered_by VARCHAR(255) NULL AFTER quantity;
+
+-- ---------- SCHEMA CHANGE: Tabernacle performance question ----------
+-- The welcome page asks each singer whether they're attending the Tabernacle
+-- performance. A "No" leaves their cell number out of the SOJO Membership
+-- app's Text Groups (choir-api `tabernacleNotAttending`). One row per singer,
+-- keyed by their login email; answering again just changes it.
+-- The question wording is the TabernacleQuestion setting; clear its value in
+-- the admin panel to stop asking. Run before uploading api.php.
+CREATE TABLE IF NOT EXISTS choir_tabernacle_rsvp (
+  id           INT AUTO_INCREMENT PRIMARY KEY,
+  email        VARCHAR(255) NOT NULL UNIQUE,
+  member_name  VARCHAR(255) NOT NULL,
+  attending    TINYINT(1) NOT NULL,
+  answered_at  DATETIME NULL
+) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+INSERT INTO choir_settings (setting_key, setting_value)
+VALUES ('TabernacleQuestion', 'Are you going to attend the Tabernacle performance?')
+ON DUPLICATE KEY UPDATE setting_key = setting_key;

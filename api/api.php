@@ -238,6 +238,12 @@ $DATA_TABLES = [
     'ShowID' => 'show_id', 'Email' => 'email', 'MemberName' => 'member_name', 'Quantity' => 'quantity',
     'EnteredBy' => 'entered_by',
   ]],
+  // Answers to the welcome page's Tabernacle question (Attending 1 = yes,
+  // 0 = no). answered_at isn't mapped: a blank one from an admin Add row
+  // would be rejected by the DATETIME column.
+  'TabernacleRsvp' => ['table' => 'choir_tabernacle_rsvp', 'columns' => [
+    'Email' => 'email', 'MemberName' => 'member_name', 'Attending' => 'attending',
+  ]],
   'SongFiles' => ['table' => 'choir_song_files', 'columns' => [
     'SongID' => 'song_id', 'FileType' => 'file_type', 'PartLabel' => 'part_label',
     'FileName' => 'filename', 'SortOrder' => 'sort_order',
@@ -246,7 +252,7 @@ $DATA_TABLES = [
 
 // Columns that must round-trip as JSON numbers, not strings (so `>=` comparisons
 // in the front end work correctly instead of comparing lexically).
-$NUMERIC_COLUMNS = ['SlotsNeeded', 'SortOrder', 'Visible', 'SongID', 'Sequence', 'Show', 'Capacity', 'ShowID', 'Quantity'];
+$NUMERIC_COLUMNS = ['SlotsNeeded', 'SortOrder', 'Visible', 'SongID', 'Sequence', 'Show', 'Capacity', 'ShowID', 'Quantity', 'Attending'];
 
 // Columns backed by a real SQL DATE column (see schema.sql). MySQL rejects an
 // empty string for a DATE column outright (it's not a valid date), so a
@@ -571,6 +577,49 @@ function sortNameKey(string $name): string {
   return mb_strtolower($last . ' ' . implode(' ', $parts));
 }
 
+// ---- Tabernacle performance question (welcome page) ----
+
+// The question's wording, or '' when the director has turned it off by
+// clearing the TabernacleQuestion setting.
+function tabernacleQuestion(): string {
+  return trim((string)(getSetting('TabernacleQuestion') ?? ''));
+}
+
+// true (attending), false (not attending) or null (hasn't answered).
+function tabernacleAnswer(string $email): ?bool {
+  $stmt = db()->prepare('SELECT attending FROM choir_tabernacle_rsvp WHERE email = ?');
+  $stmt->bind_param('s', $email);
+  $stmt->execute();
+  $row = $stmt->get_result()->fetch_assoc();
+  $stmt->close();
+  return $row ? (bool)$row['attending'] : null;
+}
+
+function setTabernacleAnswer(array $user, bool $attending): array {
+  $email = mb_strtolower(trim((string)$user['username']));
+  $name = singerNameFor($user);
+  $value = $attending ? 1 : 0;
+  $stmt = db()->prepare(
+    'INSERT INTO choir_tabernacle_rsvp (email, member_name, attending, answered_at) VALUES (?, ?, ?, NOW())
+     ON DUPLICATE KEY UPDATE member_name = VALUES(member_name), attending = VALUES(attending), answered_at = NOW()'
+  );
+  $stmt->bind_param('ssi', $email, $name, $value);
+  $stmt->execute();
+  $stmt->close();
+  return ['ok' => true, 'attending' => $attending];
+}
+
+// Emails (lowercase) of singers who answered No -- the SOJO Membership app
+// leaves their numbers out of its Text Groups. Empty once the question is
+// turned off, so texting goes back to everyone.
+function tabernacleNotAttendingEmails(): array {
+  if (tabernacleQuestion() === '') {
+    return [];
+  }
+  $rows = db()->query('SELECT email FROM choir_tabernacle_rsvp WHERE attending = 0')->fetch_all(MYSQLI_ASSOC);
+  return array_values(array_unique(array_map(fn($r) => mb_strtolower(trim((string)$r['email'])), $rows)));
+}
+
 // ---- Volunteer tasks (public status + admin phone rollup) ----
 
 // Minutes past midnight for a "7:00 PM"-style time_text, or null if blank or
@@ -612,8 +661,22 @@ function sortVolunteerTasks(array $tasks): array {
   return $tasks;
 }
 
+// Today in the choir's own time zone (the server's clock may be UTC, which
+// would roll over to tomorrow during a Utah evening).
+function choirToday(): string {
+  return (new DateTime('now', new DateTimeZone('America/Denver')))->format('Y-m-d');
+}
+
+// What members see on volunteer.html (and what claimSlot checks against):
+// a task drops off the day after its date, so nobody signs up for something
+// that has already happened. Undated tasks always show. The admin panel
+// still lists every task (getVolunteerTasksWithPhones).
 function getVolunteerStatus(): array {
-  $tasks = sortVolunteerTasks(tableRows('VolunteerTasks'));
+  $today = choirToday();
+  $tasks = array_values(array_filter(sortVolunteerTasks(tableRows('VolunteerTasks')), function ($task) use ($today) {
+    $date = (string)($task['Date'] ?? '');
+    return $date === '' || $date >= $today;
+  }));
   $signups = tableRows('VolunteerSignups');
   return array_map(function ($task) use ($signups) {
     $filled = count(array_filter($signups, function ($s) use ($task) {
@@ -1501,6 +1564,34 @@ switch ($action) {
     $n = $stmt->affected_rows;
     $stmt->close();
     respond(['ok' => $n === 1]);
+  }
+
+  // -- Tabernacle performance question (welcome page) --
+
+  case 'tabernacleRsvp': {
+    $user = requireMember();
+    $question = tabernacleQuestion();
+    respond([
+      'ok' => true,
+      'question' => $question,
+      'attending' => $question === '' ? null : tabernacleAnswer(mb_strtolower(trim((string)$user['username']))),
+    ]);
+  }
+
+  case 'setTabernacleRsvp': {
+    $user = requireMember();
+    if (!isset($body['attending']) || !is_bool($body['attending'])) {
+      fail('attending must be true or false');
+    }
+    respond(setTabernacleAnswer($user, $body['attending']));
+  }
+
+  // From the SOJO Membership app's Share sheet: who to leave out of the
+  // Text Groups. Same grant as managing a singer's tickets there.
+  case 'tabernacleNotAttending': {
+    $user = requireUser();
+    requireTicketManagerAccess($user);
+    respond(['ok' => true, 'emails' => tabernacleNotAttendingEmails()]);
   }
 
   case 'claimSlot':
