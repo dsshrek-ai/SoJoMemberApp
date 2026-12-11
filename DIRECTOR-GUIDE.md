@@ -45,6 +45,8 @@ in who's coming; that happens automatically in the `VolunteerSignups` table as p
 (including their phone number, so leave it blank when adding a task yourself).
 You generally shouldn't need to edit `VolunteerSignups` yourself, except to fix a mistake or
 remove a duplicate.
+A task drops off the members' Volunteer page the day after its Date, so nobody signs up for
+something that's already happened. It stays in the admin table until you delete it.
 
 **Text everyone signed up for a task**
 → Table: `VolunteerTasks`. Each row has a **Copy Numbers** button showing how many phone numbers
@@ -168,6 +170,18 @@ use it too.
   vary. The search box is optional.
 - If a handout went to the wrong person, tap **Undo** next to it under "Just handed out".
 - Two devices can work the same showing; each refreshes every 30 seconds.
+
+## Tabernacle performance question
+
+The member app's Home page asks each singer **Are you going to attend the Tabernacle
+performance?** with Yes and No buttons. After answering, they see their answer and can change it.
+
+- **No** leaves that singer's cell number out of the **Text Groups** in the SOJO Membership app's
+  Share sheet (the sheet lists who was left out). Their email stays on the Email List.
+- **Yes**, or no answer yet, changes nothing.
+- See or fix answers → Tables → `TabernacleRsvp` (Attending Yes/No).
+- Change the wording → Settings row `TabernacleQuestion`. **Clear its Value** after the
+  performance: the question disappears and everyone goes back into the Text Groups.
 
 ## Formatting your text
 

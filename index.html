@@ -14,6 +14,7 @@
 </header>
 <main id="main-content">
   <h2>Welcome!</h2>
+  <div id="tabernacle"></div>
   <div id="content">Loading welcome message&hellip;</div>
 </main>
 <footer class="site-footer">Choir App &mdash; built for our community</footer>
@@ -23,6 +24,71 @@
   // handoff -- the shared auto-bootstrap in js/api.js already captures it
   // (as this app's login, and resolved to an email for the roster lookups)
   // before this runs, so nothing extra is needed here.
+
+  // Tabernacle performance question: Yes/No until answered, then the answer
+  // with a way to change it. A "No" leaves the singer's cell number out of
+  // the SOJO Membership app's Text Groups. Hidden when the director clears
+  // the TabernacleQuestion setting, or if it can't load (the welcome
+  // message below shows any login problem).
+  const tabernacleEl = document.getElementById('tabernacle');
+  let tabernacleQuestionText = '';
+
+  function renderTabernacle(attending, changing) {
+    if (!tabernacleQuestionText) {
+      tabernacleEl.innerHTML = '';
+      return;
+    }
+    if (attending === null || changing) {
+      tabernacleEl.innerHTML = `
+        <div class="card tabernacle-card">
+          <h3>${escapeHtml(tabernacleQuestionText)}</h3>
+          <p>
+            <button type="button" class="btn" data-attending="yes">Yes</button>
+            <button type="button" class="btn" data-attending="no">No</button>
+          </p>
+          <div id="tabernacle-msg"></div>
+        </div>`;
+      return;
+    }
+    tabernacleEl.innerHTML = `
+      <div class="card tabernacle-card">
+        <p><strong>${escapeHtml(tabernacleQuestionText)}</strong></p>
+        <p class="found-note">You answered <strong>${attending ? 'Yes' : 'No'}</strong>${attending ? '' : ' — you won\'t be included in choir group texts'}.
+          <a class="not-you" id="tabernacle-change" href="#">Change answer</a></p>
+      </div>`;
+    document.getElementById('tabernacle-change').addEventListener('click', (ev) => {
+      ev.preventDefault();
+      renderTabernacle(attending, true);
+    });
+  }
+
+  tabernacleEl.addEventListener('click', async (ev) => {
+    const btn = ev.target.closest('[data-attending]');
+    if (!btn) return;
+    const attending = btn.dataset.attending === 'yes';
+    tabernacleEl.querySelectorAll('[data-attending]').forEach(b => { b.disabled = true; });
+    try {
+      const result = await postAction('setTabernacleRsvp', { attending });
+      if (!result.ok) throw new Error('save-failed');
+      renderTabernacle(attending, false);
+    } catch (e) {
+      tabernacleEl.querySelectorAll('[data-attending]').forEach(b => { b.disabled = false; });
+      document.getElementById('tabernacle-msg').innerHTML = `<p class="placeholder-note">${e.message === 'not-authorized'
+        ? "You're not logged in anymore — refresh the page to log in again."
+        : "Couldn't save your answer — please try again."}</p>`;
+    }
+  });
+
+  (async () => {
+    try {
+      await captureSsoEmail();
+      const result = await fetchData('tabernacleRsvp');
+      tabernacleQuestionText = (result && result.question) || '';
+      renderTabernacle(result ? result.attending : null, false);
+    } catch (e) {
+      tabernacleEl.innerHTML = '';
+    }
+  })();
 
   (async () => {
     const el = document.getElementById('content');

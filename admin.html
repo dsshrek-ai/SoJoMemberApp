@@ -164,6 +164,9 @@
     // TicketShows row's Id). Handouts at the lobby desk live in their own table.
     TicketShows: ['Title', 'Date', 'Time', 'Capacity', 'ClaimDeadline', 'SortOrder'],
     TicketRequests: ['ShowID', 'Email', 'MemberName', 'Quantity', 'EnteredBy'],
+    // Answers to the welcome page's Tabernacle question. Attending = No
+    // leaves that singer's cell out of the SOJO Membership app's Text Groups.
+    TabernacleRsvp: ['Email', 'MemberName', 'Attending'],
   };
   const LONG_TEXT_COLUMNS = new Set(['Message', 'Notes', 'Note', 'Value']);
   const DATE_COLUMNS = new Set(['Date', 'LastRehearsedDate', 'DueDate', 'ClaimDeadline']);
@@ -171,7 +174,7 @@
   const POSITION_COLUMNS = new Set(['Position']);
   const NUMBER_COLUMNS = new Set(['SortOrder', 'SongID', 'Sequence', 'Capacity', 'ShowID', 'Quantity']);
   // Stored as a MySQL TINYINT (1/0), unlike Pinned's 'Y'/'N' text column below.
-  const YES_NO_NUMERIC_COLUMNS = new Set(['Visible']);
+  const YES_NO_NUMERIC_COLUMNS = new Set(['Visible', 'Attending']);
   // Also TINYINT 1/0 (choir_homework.visible), labeled Show/Hide; a blank
   // value (the Add row) defaults to Show, matching the column default.
   const SHOW_HIDE_COLUMNS = new Set(['Show']);
